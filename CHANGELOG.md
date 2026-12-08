@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 Entries for releases before this file existed were generated from commit subjects.
 
+## [Unreleased]
+
+- Add `authenticate_bearer()` to check bearer tokens without DRF, with 401 and 403 told apart in `BearerError`
+- Add `keycloak_configured()` for services where Keycloak is optional
+- `KeycloakAuthentication` now uses `authenticate_bearer()`; its responses are unchanged, except that an Authorization header with undecodable bytes is no longer a server error
+
 ## [2.1.0] - 2026-08-31
 
 - Add API/architecture docs and retrospective plan for the authorize() gate (#15)

@@ -90,6 +90,17 @@ def _as_bool(value: Any) -> bool:
     return bool(value)
 
 
+_REQUIRED_KEYS = ("SERVER_URL", "REALM", "CLIENT_ID")
+
+
+def keycloak_configured() -> bool:
+    """Whether PYOBS_AUTH holds what `get_settings` needs, for services where Keycloak is optional."""
+    from django.conf import settings as django_settings
+
+    raw: dict[str, Any] = getattr(django_settings, "PYOBS_AUTH", None) or {}
+    return all(raw.get(key) for key in _REQUIRED_KEYS)
+
+
 def get_settings() -> KeycloakSettings:
     """Build KeycloakSettings from Django's PYOBS_AUTH setting."""
     from django.conf import settings as django_settings
@@ -98,7 +109,7 @@ def get_settings() -> KeycloakSettings:
     if not raw:
         raise ImproperlyConfiguredError("PYOBS_AUTH setting is missing")
 
-    missing = [key for key in ("SERVER_URL", "REALM", "CLIENT_ID") if not raw.get(key)]
+    missing = [key for key in _REQUIRED_KEYS if not raw.get(key)]
     if missing:
         raise ImproperlyConfiguredError(f"PYOBS_AUTH is missing required key(s): {', '.join(missing)}")
 

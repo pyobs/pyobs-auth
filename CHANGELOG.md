@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 Entries for releases before this file existed were generated from commit subjects.
 
-## [Unreleased]
+## [2.2.0] - 2026-12-08
 
 - Add `authenticate_bearer()` to check bearer tokens without DRF, with 401 and 403 told apart in `BearerError`
 - Add `keycloak_configured()` for services where Keycloak is optional

@@ -28,6 +28,14 @@ KeycloakAuthentication
    :members:
    :show-inheritance:
 
+``authenticate_bearer()``
+**************************
+.. autofunction:: pyobs_auth.bearer.authenticate_bearer
+
+.. autoclass:: pyobs_auth.bearer.BearerError
+
+.. autofunction:: pyobs_auth.settings.keycloak_configured
+
 ``authorize()``
 ****************
 .. autofunction:: pyobs_auth.authorization.authorize

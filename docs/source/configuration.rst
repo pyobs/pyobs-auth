@@ -112,6 +112,27 @@ authorized", distinct from the "pending activation" message used by the local ga
 kill switch: an admin can deactivate a specific local ``User`` regardless of their Keycloak group
 membership. It composes with the claims gate rather than replacing it - both must pass.
 
+Bearer tokens without DRF
+**************************
+
+A plain Django view or middleware uses ``authenticate_bearer()``, which applies the same checks as
+``KeycloakAuthentication``::
+
+    from pyobs_auth import BearerError, authenticate_bearer, keycloak_configured
+
+    if keycloak_configured():
+        try:
+            result = authenticate_bearer(request.headers.get("Authorization"))
+        except BearerError as exc:
+            return JsonResponse({"error": str(exc)}, status=exc.status)
+        if result is not None:
+            request.user, claims = result
+
+``None`` means there was nothing to check (no header, another scheme or another issuer), so the
+caller decides what happens to such a request. ``BearerError.status`` is 401 for a token that is not
+valid and 403 for a user who is not allowed in. ``KeycloakAuthentication`` answers 401 in both
+cases.
+
 Session refresh
 ****************
 

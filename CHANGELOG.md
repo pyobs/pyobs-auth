@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 Entries for releases before this file existed were generated from commit subjects.
 
+## [Unreleased]
+
+- Add `pyobs_auth/session-expired.js`: sends the browser to the login page when a fetch/XHR call answers 401 or is redirected to the login page, after asking with `confirm()` if the page reports unsaved changes through `window.pyobsHasUnsavedChanges`. Needs `{% static %}` of the file, so projects that include it must require this version.
+
 ## [2.2.0] - 2026-12-08
 
 - Add `authenticate_bearer()` to check bearer tokens without DRF, with 401 and 403 told apart in `BearerError`

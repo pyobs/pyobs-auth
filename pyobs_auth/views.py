@@ -15,12 +15,13 @@ from django.http import HttpRequest, HttpResponse, HttpResponseRedirect
 from django.shortcuts import render
 from django.urls import NoReverseMatch, get_script_prefix, reverse
 from django.utils import timezone
-from django.utils.http import url_has_allowed_host_and_scheme, urlencode
+from django.utils.http import urlencode
 from django.views import View
 
 from .authorization import AuthorizationError, authorize
 from .client import KeycloakClient, TokenExchangeError
 from .emergency import SESSION_LIFETIME, consume_token
+from .redirects import safe_next_url
 from .settings import get_settings, password_login_enabled
 from .validation import TokenValidationError, TokenValidator
 
@@ -63,9 +64,7 @@ class LoginView(View):
 
         request.session[SESSION_STATE_KEY] = authorization.state
         request.session[SESSION_CODE_VERIFIER_KEY] = authorization.code_verifier
-        # `or "/"` (not just a dict default) because `?next=` with an empty value is a present-but-
-        # falsy key - `.get("next", "/")` alone would return "" instead of falling back to "/".
-        request.session[SESSION_NEXT_KEY] = request.GET.get("next") or "/"
+        request.session[SESSION_NEXT_KEY] = safe_next_url(request, request.GET.get("next"), get_script_prefix())
 
         return HttpResponseRedirect(authorization.url)
 
@@ -80,7 +79,8 @@ class CallbackView(View):
         state = request.GET.get("state")
         expected_state = request.session.pop(SESSION_STATE_KEY, None)
         code_verifier = request.session.pop(SESSION_CODE_VERIFIER_KEY, None)
-        next_url = request.session.pop(SESSION_NEXT_KEY, "/") or "/"
+        # checked again: the session may have been started by a version that stored any `next`
+        next_url = safe_next_url(request, request.session.pop(SESSION_NEXT_KEY, None), get_script_prefix())
 
         if not code or not state or not code_verifier or state != expected_state:
             return _error_response(request, "Invalid or expired login state")
@@ -164,8 +164,8 @@ class LogoutView(View):
         logout(request)
 
         if id_token is None:
-            next_url = request.POST.get("next") or request.GET.get("next") or "/"
-            return HttpResponseRedirect(next_url)
+            next_url = request.POST.get("next") or request.GET.get("next")
+            return HttpResponseRedirect(safe_next_url(request, next_url, get_script_prefix()))
 
         # post_logout_redirect_uri here deliberately comes only from PYOBS_AUTH (a fixed,
         # pre-registered absolute URL, like REDIRECT_URI for login) rather than from a per-request
@@ -221,7 +221,5 @@ def admin_login(request: HttpRequest) -> HttpResponse:
         return admin.site.login(request)
     if request.user.is_authenticated:
         return _error_response(request, "This account is not allowed to use the admin.", status=403)
-    next_url = request.GET.get("next", "")
-    if not url_has_allowed_host_and_scheme(next_url, allowed_hosts={request.get_host()}):
-        next_url = _admin_index()
+    next_url = safe_next_url(request, request.GET.get("next"), _admin_index())
     return HttpResponseRedirect(f"{reverse('pyobs_auth:login')}?{urlencode({'next': next_url})}")

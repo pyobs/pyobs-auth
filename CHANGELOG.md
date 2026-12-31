@@ -9,6 +9,11 @@ Entries for releases before this file existed were generated from commit subject
 
 ## [Unreleased]
 
+- Add `PasswordBackend` and `KeycloakBackend`: password logins are off where Keycloak is configured, and open password sessions end. `PYOBS_AUTH["PASSWORD_LOGIN"]` overrides that. Nothing changes for services that keep Django's `ModelBackend`.
+- Add `manage.py emergency_link`, which prints a one-time login link for when Keycloak is down
+- Add `sync_django_admin()` for a `USER_RESOLVER`: the Keycloak client role `django-admin` makes a user a full Django admin, and its absence takes that away
+- Add `admin_login`, which sends `/admin/login/` to Keycloak while password logins are off
+
 - Add `pyobs_auth/session-expired.js`: sends the browser to the login page when a fetch/XHR call answers 401 or is redirected to the login page, after asking with `confirm()` if the page reports unsaved changes through `window.pyobsHasUnsavedChanges`. Needs `{% static %}` of the file, so projects that include it must require this version.
 
 ## [2.2.0] - 2026-12-08

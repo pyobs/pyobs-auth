@@ -62,6 +62,21 @@ Views
    :members:
    :show-inheritance:
 
+.. autoclass:: pyobs_auth.views.EmergencyLoginView
+   :members:
+   :show-inheritance:
+
+.. autofunction:: pyobs_auth.views.admin_login
+
+Password logins and Django admin
+********************************
+.. automodule:: pyobs_auth.backends
+   :members:
+
+.. autofunction:: pyobs_auth.roles.sync_django_admin
+
+.. autofunction:: pyobs_auth.settings.password_login_enabled
+
 Settings
 ********
 .. autoclass:: pyobs_auth.settings.KeycloakSettings

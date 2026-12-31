@@ -1,10 +1,13 @@
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, urlencode, urlparse
 
 import pytest
 import responses
 from django.conf import settings
 from django.contrib.auth.models import User
-from django.test import Client, override_settings
+from django.test import Client, RequestFactory, override_settings
+from django.urls import clear_script_prefix, set_script_prefix
+
+from pyobs_auth import safe_next_url
 
 from .helpers import END_SESSION_ENDPOINT, TOKEN_ENDPOINT, register_discovery_and_jwks
 
@@ -36,6 +39,68 @@ def test_login_view_defaults_next_to_root_when_missing_or_empty(signing_keys, mo
 
     client.get("/accounts/keycloak/login/?next=")
     assert client.session["pyobs_auth_next"] == "/"
+
+
+EXTERNAL_URLS = [
+    "https://evil.example.org/",
+    "//evil.example.org/",
+    "/\\evil.example.org/",
+    "https://testserver@evil.example.org/",
+    "javascript:alert(1)",
+]
+
+
+@responses.activate
+@pytest.mark.django_db
+@pytest.mark.parametrize("next_url", EXTERNAL_URLS)
+def test_login_view_does_not_store_an_external_next(next_url, signing_keys, monkeypatch):
+    register_discovery_and_jwks(responses, signing_keys, monkeypatch)
+    client = Client()
+    client.get("/accounts/keycloak/login/", {"next": next_url})
+    assert client.session["pyobs_auth_next"] == "/"
+
+
+@responses.activate
+@pytest.mark.django_db
+def test_login_view_falls_back_to_the_script_prefix(signing_keys, monkeypatch):
+    register_discovery_and_jwks(responses, signing_keys, monkeypatch)
+    client = Client()
+    set_script_prefix("/portal/")
+    try:
+        client.get("/accounts/keycloak/login/", {"next": "https://evil.example.org/"})
+    finally:
+        clear_script_prefix()
+    assert client.session["pyobs_auth_next"] == "/portal/"
+
+
+@responses.activate
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    "next_url, expected",
+    [("/tasks/?page=2&q=http://a.example.org/", "/tasks/?page=2&q=http://a.example.org/")]
+    + [(url, "/") for url in EXTERNAL_URLS],
+)
+def test_callback_only_redirects_to_local_targets(next_url, expected, signing_keys, make_claims, monkeypatch):
+    register_discovery_and_jwks(responses, signing_keys, monkeypatch)
+    responses.post(TOKEN_ENDPOINT, json={"access_token": signing_keys.sign(make_claims())})
+    client = Client()
+    login_response = client.get("/accounts/keycloak/login/")
+    state = parse_qs(urlparse(login_response.url).query)["state"][0]
+    # put there directly, as a version without the check in LoginView would have
+    session = client.session
+    session["pyobs_auth_next"] = next_url
+    session.save()
+
+    response = client.get(f"/accounts/keycloak/callback/?code=the-code&state={state}")
+
+    assert response.status_code == 302
+    assert response.url == expected
+
+
+@pytest.mark.parametrize("secure, expected", [(False, "http://testserver/a/"), (True, "/")])
+def test_safe_next_url_does_not_downgrade_to_http(secure, expected):
+    request = RequestFactory().get("/", secure=secure)
+    assert safe_next_url(request, "http://testserver/a/", "/") == expected
 
 
 @responses.activate
@@ -272,6 +337,21 @@ def test_logout_is_a_plain_local_logout_for_a_password_session():
     assert response.status_code == 302
     assert response.url == "/"
     assert "_auth_user_id" not in client.session
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("in_query", [False, True])
+@pytest.mark.parametrize(
+    "next_url, expected", [("/bye/?a=1&b=2", "/bye/?a=1&b=2")] + [(url, "/") for url in EXTERNAL_URLS]
+)
+def test_logout_only_redirects_to_local_targets(next_url, expected, in_query):
+    url = "/accounts/keycloak/logout/"
+    if in_query:
+        response = Client().post(f"{url}?{urlencode({'next': next_url})}")
+    else:
+        response = Client().post(url, {"next": next_url})
+    assert response.status_code == 302
+    assert response.url == expected
 
 
 def test_logout_only_accepts_post():

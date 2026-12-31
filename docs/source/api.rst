@@ -77,6 +77,8 @@ Password logins and Django admin
 
 .. autofunction:: pyobs_auth.settings.password_login_enabled
 
+.. autofunction:: pyobs_auth.redirects.safe_next_url
+
 Settings
 ********
 .. autoclass:: pyobs_auth.settings.KeycloakSettings

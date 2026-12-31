@@ -15,6 +15,8 @@ Read from the Django ``PYOBS_AUTH`` setting, e.g.::
         "REQUIRED_GROUPS": ["/pyobs-archive"],
         "REQUIRED_ROLES": ["client:archive:archive-admin"],
         "ENFORCE_LOCAL_ACTIVE": False,
+        # local passwords, see password_login_enabled() - None: only without Keycloak
+        "PASSWORD_LOGIN": None,
     }
 """
 
@@ -99,6 +101,18 @@ def keycloak_configured() -> bool:
 
     raw: dict[str, Any] = getattr(django_settings, "PYOBS_AUTH", None) or {}
     return all(raw.get(key) for key in _REQUIRED_KEYS)
+
+
+def password_login_enabled() -> bool:
+    """Whether local passwords are accepted: PYOBS_AUTH['PASSWORD_LOGIN'], or if that is unset, None
+    or empty, only where nobody could log in through Keycloak in the browser."""
+    from django.conf import settings as django_settings
+
+    raw: dict[str, Any] = getattr(django_settings, "PYOBS_AUTH", None) or {}
+    explicit = raw.get("PASSWORD_LOGIN")
+    if explicit is None or explicit == "":
+        return not (keycloak_configured() and raw.get("REDIRECT_URI"))
+    return _as_bool(explicit)
 
 
 def get_settings() -> KeycloakSettings:

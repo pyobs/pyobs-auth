@@ -86,6 +86,11 @@ for DRF::
     set it explicitly either way rather than relying on the default. See :ref:`authorization`
     below — **this is a behavior change from earlier pyobs-auth versions.**
 
+``PASSWORD_LOGIN`` (default: unset — off where Keycloak is configured)
+    Whether ``PasswordBackend`` accepts local passwords. Unset, ``None`` or empty decides it
+    automatically: off once ``SERVER_URL``, ``REALM``, ``CLIENT_ID`` and ``REDIRECT_URI`` are all
+    set. See :ref:`password-login` below.
+
 .. _authorization:
 
 Authorization: claims vs. local ``is_active``
@@ -111,6 +116,42 @@ authorized", distinct from the "pending activation" message used by the local ga
 ``ENFORCE_LOCAL_ACTIVE=True`` layers the old local gate back on top, as a Keycloak-independent
 kill switch: an admin can deactivate a specific local ``User`` regardless of their Keycloak group
 membership. It composes with the claims gate rather than replacing it - both must pass.
+
+.. _password-login:
+
+Turning password logins off
+***************************
+
+With these settings a service accepts local passwords only while Keycloak is not configured (or
+``PASSWORD_LOGIN`` says otherwise), everywhere Django checks them: its login page, ``/admin/`` and
+DRF's ``obtain_auth_token``::
+
+    AUTHENTICATION_BACKENDS = [
+        "pyobs_auth.backends.PasswordBackend",
+        "pyobs_auth.backends.KeycloakBackend",
+    ]
+    PYOBS_AUTH_LOGIN_BACKEND = "pyobs_auth.backends.KeycloakBackend"
+
+    # urls.py, before the admin: its own login page only knows passwords
+    path("admin/login/", pyobs_auth.views.admin_login),
+    path("admin/", admin.site.urls),
+
+Password sessions that are still open end as well. Switching from ``ModelBackend`` logs everyone out
+once. Hide the password form with ``pyobs_auth.password_login_enabled()``. API tokens are not
+affected.
+
+**Emergency access.** If Keycloak is down, run this on the server (in Docker with ``docker exec``)::
+
+    python manage.py emergency_link --username admin
+
+Open the printed link and press "Sign in". It works once, within 10 minutes, and the session lasts
+one hour. ``--username`` defaults to the ``ADMIN_USERNAME`` setting. It needs
+``django.contrib.sessions`` in ``INSTALLED_APPS``, since links are kept in the session table.
+
+**Django admin.** Create a client role ``django-admin`` on the service's Keycloak client and call
+``pyobs_auth.roles.sync_django_admin(user, claims)`` in the ``USER_RESOLVER``. Whoever has the role
+becomes staff and superuser. Whoever doesn't loses both at the next login or session refresh, also if
+they were set locally, so assign the role before deploying this.
 
 Bearer tokens without DRF
 **************************
